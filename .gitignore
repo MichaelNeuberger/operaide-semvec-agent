@@ -1,0 +1,12 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+results/run_*/
+results/agentloop_*/
+results/standard_cache.json
+reports/*.png
+.pytest_cache/
+semvec.db
+.coverage
+.claude/

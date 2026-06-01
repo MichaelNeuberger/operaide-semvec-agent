@@ -1,0 +1,10 @@
+# One venv runs both the semvec server and this harness (see setup.sh).
+# torch is installed separately by setup.sh (CPU-only wheel) to avoid the
+# multi-GB CUDA build.
+
+semvec[api]==0.6.6     # the [api] extra is REQUIRED for `semvec serve`
+sentence-transformers  # REQUIRED for the embedder — semvec[api] does NOT pull it; server 500s without it
+bm25s                  # REQUIRED for hybrid [TAG] routing — without it retrieval degrades badly
+
+requests==2.32.3     # harness HTTP client
+pytest==9.0.2        # test suite

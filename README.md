@@ -52,7 +52,7 @@ It is used through two channels:
      the `[TAG]` prefixes + a cross-encoder re-rank — bounded by `SEMVEC_CONTEXT_BUDGET_CHARS` so
      the returned context stays ~4k tokens no matter how big the standard grows.
 2. **Literal cache** — `/v1/session/{id}/entities`. After each accepted task the agent registers
-   the exact code symbols it created (`function`/`class`/`type`/`path`); later tasks query it to
+   the exact code symbols it created (e.g. `function`/`class`/`type`/`path`); later tasks query it to
    reuse existing code instead of re-inventing it.
 
 Per task the loop: **retrieve** relevant rules + existing symbols → **generate** with that focused

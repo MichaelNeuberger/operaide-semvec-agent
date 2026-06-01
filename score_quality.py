@@ -41,7 +41,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description="LLM-as-judge code-quality scoring")
     ap.add_argument("run_dir", nargs="+",
                     help="one or more run dirs (e.g. the semvec run and the full-injection baseline)")
-    ap.add_argument("--judge-model", default="openai/gpt-oss-20b")
+    ap.add_argument("--judge-model", default="qwen/qwen3-vl-8b")
     args = ap.parse_args()
 
     files = sorted(p for d in args.run_dir for p in Path(d).glob("T*.json"))

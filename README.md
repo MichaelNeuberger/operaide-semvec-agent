@@ -144,6 +144,16 @@ curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8082/      # 401 = up 
 #   results/agentloop_<ts>/ — one JSON record per task
 ```
 
+**The ingest runs once, not every run.** The first run with `--ingest-cache` ingests the 353
+rules into the semvec session (**~8 min**, one time) and writes the session state to
+`results/standard_cache.json`. **Every later run with the same flag imports that file in ~0.1 s
+and skips the ingest entirely** — so you pay the 8 minutes exactly once on this machine. (The
+cache file is *not* shipped in this repo; your first run creates it. If you run *without*
+`--ingest-cache`, the ingest happens on every run.) Delete the file to force a fresh ingest.
+
+> Two separate one-time costs not to confuse: the **embedding models** (~1.3 GB) download on the
+> first `./serve.sh` start; the **353-rule ingest** (~8 min) happens on the first agent-loop run.
+
 **Optional — reproduce the quality comparison** (this is how `reports/quality.md` is produced):
 
 ```bash

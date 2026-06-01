@@ -50,24 +50,33 @@ def main() -> None:
                    help="assumed model context window for the full-injection feasibility check")
     p.add_argument("--ingest-cache", default=None, metavar="PATH",
                    help="path to cache file: write after first ingest, import on subsequent runs")
+    p.add_argument("--mode", default="agentloop", choices=["agentloop", "full"],
+                   help="agentloop (default) = semvec retrieval; full = full-injection baseline (no retrieval)")
+    p.add_argument("--max-tasks", type=int, default=None,
+                   help="run only the first N tasks (e.g. --mode full --max-tasks 10 for the in-window baseline)")
     args = p.parse_args()
 
     tasks = get_tasks(PROJECT_ORDER)
+    if args.max_tasks is not None:
+        tasks = tasks[:args.max_tasks]
     spec_tokens = len(full_spec_text(OPERAIDE_SPEC)) // 4  # ~chars/4 estimate of full-injection size
 
     llm = LLMClient(os.environ["OPENAI_BASE_URL"], os.environ.get("OPENAI_API_KEY", "lm-studio"))
     mem = SemvecMemory(os.environ["SEMVEC_URL"], os.environ["SEMVEC_LICENSE_KEY"])
 
     ts = time.strftime("%Y%m%d_%H%M%S")
-    out_dir = ROOT / "results" / f"agentloop_{ts}"
-    print(f"agent loop · {len(tasks)} tasks · model {args.model} · window {args.context_window} · "
+    out_dir = ROOT / "results" / f"{args.mode}_{ts}"
+    print(f"{args.mode} · {len(tasks)} tasks · model {args.model} · window {args.context_window} · "
           f"spec≈{spec_tokens} tok\nresults → {out_dir}")
 
     steps = run_agent_loop(tasks, OPERAIDE_SPEC, llm=llm, mem=mem, model=args.model,
                            max_tokens=args.max_tokens, out_dir=out_dir,
                            spec_tokens=spec_tokens, window=args.context_window,
-                           ingest_cache=args.ingest_cache)
+                           ingest_cache=args.ingest_cache, mode=args.mode)
 
+    if args.mode == "full":
+        print(f"\nfull-injection baseline → {out_dir} (judge it against the semvec run with score_quality.py)")
+        return
     reports_dir = ROOT / "reports"
     reports_dir.mkdir(exist_ok=True)
     (reports_dir / "agentloop.md").write_text(

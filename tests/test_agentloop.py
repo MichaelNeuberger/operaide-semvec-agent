@@ -107,6 +107,7 @@ def test_build_loop_report_shows_crossover():
     ]
     md = build_loop_report(steps, spec_tokens=12000, window=16000)
     assert "T01" in md and "T03" in md
-    assert "rejected" in md.lower() or "✗" in md
+    assert "✗" in md  # the rejected/over-window task is marked
     assert "16000" in md or "16,000" in md  # window referenced
-    assert "infeasible" in md.lower() or "exceeds" in md.lower()
+    # crossover is communicated (the full-injection agent can no longer run)
+    assert "cannot run" in md.lower() or "over window" in md.lower() or "crosses" in md.lower()

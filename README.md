@@ -51,10 +51,11 @@ prompt no longer fits the 32k window; it keeps climbing past 60k. The semvec age
 per-task prompt never moves off ~4.4k because retrieval is bounded, and it keeps building
 with a queryable code index.
 
-**Code-quality cross-check (LLM-as-judge):** a stronger model scored every accepted output
-1–5 (blind to mode) — overall **3.32/5** across all 50 tasks (see
-[`reports/quality.md`](reports/quality.md)). The judge skews lenient; read it as a relative
-signal that the bounded, retrieved context still produces sound code.
+**Code-quality cross-check (LLM-as-judge, blind):** on the tasks T01–T10 where full-injection
+*can* still run, semvec reaches **93% of full-injection's judged quality (3.35 vs 3.60) at 65%
+fewer input tokens** (~4.2k vs ~12k) — and past the crossover there is no full-injection column
+to compare against, because it cannot run at all. Over all 50 tasks semvec averages **3.30/5**.
+Full scale, distribution, and per-task notes in [`reports/quality.md`](reports/quality.md).
 
 ## Setup
 

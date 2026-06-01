@@ -61,6 +61,9 @@ def parse_judge_response(text: str) -> dict | None:
                 break
             scores[d] = s
         if ok:
+            note = obj.get("note")
+            if isinstance(note, str) and note.strip():
+                scores["note"] = note.strip()[:120]
             return scores
     return None
 

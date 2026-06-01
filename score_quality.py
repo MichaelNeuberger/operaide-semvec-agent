@@ -37,14 +37,18 @@ def _load_dotenv(path: Path) -> None:
 def main() -> None:
     _load_dotenv(ROOT / ".env")
     ap = argparse.ArgumentParser(description="LLM-as-judge code-quality scoring")
-    ap.add_argument("run_dir")
+    ap.add_argument("run_dir", nargs="+",
+                    help="one or more run dirs (e.g. the semvec run and the full-injection baseline)")
     ap.add_argument("--judge-model", default="openai/gpt-oss-20b")
     args = ap.parse_args()
 
-    run_dir = Path(args.run_dir)
-    files = sorted(run_dir.glob("T*.json"))
+    files = sorted(p for d in args.run_dir for p in Path(d).glob("T*.json"))
     if not files:
-        sys.exit(f"no T*.json in {run_dir}")
+        sys.exit(f"no T*.json in {args.run_dir}")
+    # Shuffle so the judge sees modes interleaved, not all-semvec-then-all-full (mode-blindness).
+    import random
+    random.shuffle(files)
+    out_dir = Path(args.run_dir[0])
 
     llm = LLMClient(os.environ["OPENAI_BASE_URL"], os.environ.get("OPENAI_API_KEY", "lm-studio"))
     print(f"judging {len(files)} outputs with {args.judge_model} (blind to mode)…")
@@ -53,19 +57,21 @@ def main() -> None:
     for f in files:
         d = json.loads(f.read_text(encoding="utf-8"))
         scores = judge_output(llm, args.judge_model, d["prompt"], d.get("output", ""))
-        judged.append({"task_id": d["task_id"], "mode": d["mode"], "scores": scores})
+        note = scores.pop("note", None) if scores else None
+        judged.append({"task_id": d["task_id"], "mode": d["mode"], "scores": scores, "note": note,
+                       "input_tokens": d.get("input_tokens", 0)})
         ov = round(sum(scores.values()) / len(scores), 2) if scores else "—"
         print(f"  {d['task_id']:5} {d['mode']:9} overall={ov} {scores or '(unparseable/empty)'}", flush=True)
 
-    (run_dir / "quality.json").write_text(json.dumps(judged, indent=2), encoding="utf-8")
+    (out_dir / "quality.json").write_text(json.dumps(judged, indent=2), encoding="utf-8")
     agg = aggregate_quality(judged)
 
     reports_dir = ROOT / "reports"
     reports_dir.mkdir(exist_ok=True)
-    (reports_dir / "quality.md").write_text(report.build_quality_table(agg), encoding="utf-8")
+    (reports_dir / "quality.md").write_text(report.build_quality_table(agg, judged), encoding="utf-8")
     print("\n=== aggregate ===")
     print(json.dumps(agg, indent=2))
-    print(f"\nwrote {run_dir}/quality.json and reports/quality.md")
+    print(f"\nwrote {out_dir}/quality.json and reports/quality.md")
 
 
 if __name__ == "__main__":

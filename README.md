@@ -1,112 +1,200 @@
 # Operaide Coding Agent on a Local LLM — Semvec Memory Layer
 
-A self-contained demo of what a semantic memory layer (**semvec**) buys an
-Operaide-class **coding agent** running against a **small local LLM**, shown by
-building one **50-feature SaaS project end to end**.
+A self-contained demo of what a semantic memory layer (**semvec**) buys an Operaide-class
+**coding agent** running against a **small local LLM** — shown by building one **50-feature SaaS
+project end to end** and measuring it against the obvious alternative (injecting the whole
+standard into every prompt).
 
-The bottleneck for such an agent isn't the model — it's the *system prompt*: the
-document that codifies "what an Operaide app must look like." Inject it whole on every
-turn and you saturate the context budget, slow generation, and leave no room for the
-project's own accumulating code. This repo turns that standard into a **queryable
-memory** and proves the agent keeps building long after a full-injection agent can't.
+**The problem.** An Operaide coding agent must follow a large "app standard" (stack choices,
+component contracts, auth/accessibility rules — ~353 rules here). The naïve approach injects
+that whole standard into the system prompt on every turn. On a small local model with a fixed
+context window that (a) wastes most of the budget re-reading the same rules, and (b) becomes
+*impossible* once the project's own accumulating code also has to ride along in the prompt.
 
-## What it does
+**What semvec does about it.** It stores the standard once as a queryable memory and returns
+only the handful of rules relevant to each task, keeping the per-task prompt small and flat —
+so the agent keeps building long after a full-injection agent runs out of context window.
 
-One accumulating semvec session simulates how an Operaide agent actually works over a
-real project — it keeps building, reuses its own earlier code, and only merges code that
-passes a CI-green gate:
+---
 
-1. **Ingest once.** The ~353-rule Operaide App Standard (`spec/operaide_standard.py`, 19
-   domains) is chunked into the session's semantic memory a single time.
-2. **Per task, retrieve two ways.** Semantic memory (`/v1/run`) returns the standard's
-   rules relevant to this task; the **literal cache** (`/v1/session/{id}/entities`) returns
-   the exact code symbols (`function`/`class`/`type`/`path`) created in earlier tasks, so
-   the agent reuses instead of duplicating.
-3. **Generate** with a focused prompt = retrieved rules + existing-code index.
-4. **Gate (CI-green proxy).** Accept only output with no *merge-blocking* violations
-   (eslint-grounded severity: raw `<img>`, Pages Router, Prisma, `dangerouslySetInnerHTML`,
-   clickable `<div>` block; `no-console`/`no-explicit-any` are warnings). On a block the
-   agent does **one self-repair retry** — it regenerates with the failing checks fed back,
-   mirroring a real coding agent reacting to a red build.
-5. **Write back** accepted code into both stores (semantic summary + literal-cache symbols),
-   so the project memory grows while the per-task prompt stays bounded.
+## What semvec buys you (measured, not estimated)
 
-Throughout, the loop tracks what a **full-injection** agent would have to feed each turn
-(spec + all accepted code so far) and flags where that exceeds the model's context window.
-
-## Headline result (measured)
-
-50-task coherent project (`gemma-4-e4b`, 32k window; full report in
-[`reports/agentloop.md`](reports/agentloop.md)):
+50-task project, model `google/gemma-4-e4b`, 32,768-token window:
 
 | | semvec agent | full-injection agent |
 |---|---|---|
-| per-task input tokens | **flat ~4.0–4.4k** | grows past **60k** |
-| feasible across the whole project? | **yes** | **no — exceeds the 32k window at task 11** |
-| CI-green tasks merged | **50/50** (3 self-repaired) | (same model) |
+| input tokens per task | **flat ~4.0–4.4k** | grows 13.7k → **110k** |
+| finishes the 50-task project? | **yes (50/50 CI-green)** | **no — prompt exceeds the 32k window at task 11** |
+| code quality, tasks T01–T10¹ | **3.35 / 5** | 3.60 / 5 |
 
-This is the real argument: **full-injection isn't just expensive, it becomes impossible**
-once the project's own code has to ride along in context. By task 11 the full-injection
-prompt no longer fits the 32k window; it keeps climbing past 60k. The semvec agent's
-per-task prompt never moves off ~4.4k because retrieval is bounded, and it keeps building
-with a queryable code index.
+¹ T01–T10 are the only tasks whose full-injection prompt still fits the window, so they are the
+only fair quality comparison. There: **semvec reaches 93 % of full-injection's judged quality at
+65 % fewer input tokens.** Past task 10 there is no full-injection column at all — that agent
+can no longer run, while semvec finishes all 50 (overall judge score 3.30/5 across the full project).
 
-**Code-quality cross-check (LLM-as-judge, blind):** on the tasks T01–T10 where full-injection
-*can* still run, semvec reaches **93% of full-injection's judged quality (3.35 vs 3.60) at 65%
-fewer input tokens** (~4.2k vs ~12k) — and past the crossover there is no full-injection column
-to compare against, because it cannot run at all. Over all 50 tasks semvec averages **3.30/5**.
-Full scale, distribution, and per-task notes in [`reports/quality.md`](reports/quality.md).
+**The headline isn't "semvec writes better code" — it's "semvec writes nearly-as-good code at a
+third of the prompt, and is the only mode that can finish the project."** Full detail:
+[`reports/agentloop.md`](reports/agentloop.md) (feasibility) and
+[`reports/quality.md`](reports/quality.md) (quality, with per-task judge notes).
 
-## Setup
+---
 
-Two services must run: the **semvec server** (this repo, one venv) and **LM Studio** (the LLM).
+## How semvec is used here
+
+semvec runs as a local server (`semvec serve`, started by `./serve.sh`) that this harness talks
+to over REST (`runner/memory.py`). One **session** holds the project's memory across all 50 tasks.
+It is used through two channels:
+
+1. **Semantic memory** — `POST /v1/run` (retrieve) and `/v1/store` (write).
+   - *Ingest (once):* each of the 353 rules is stored as a `[TAG] rule text` chunk.
+   - *Retrieve (per task):* the task prompt is sent to `/v1/run`; semvec returns only the most
+     relevant rules. Ranking is **hybrid** — sentence-embedding similarity + BM25 lexical match on
+     the `[TAG]` prefixes + a cross-encoder re-rank — bounded by `SEMVEC_CONTEXT_BUDGET_CHARS` so
+     the returned context stays ~4k tokens no matter how big the standard grows.
+2. **Literal cache** — `/v1/session/{id}/entities`. After each accepted task the agent registers
+   the exact code symbols it created (`function`/`class`/`type`/`path`); later tasks query it to
+   reuse existing code instead of re-inventing it.
+
+Per task the loop: **retrieve** relevant rules + existing symbols → **generate** with that focused
+prompt → **gate** (accept only if no merge-blocking violation; one self-repair retry on a failure,
+feeding the failing check back) → on acceptance **write** the code + its symbols back into both
+channels. So project memory grows while the per-task prompt stays bounded.
+
+The session state can be **exported and re-imported** (`/v1/session/{id}/export`+`/import`), which
+is how `--ingest-cache` skips the one-time ~8-minute ingest on repeat runs (re-import is ~0.1 s).
+
+---
+
+## Prerequisites
+
+- **Linux / macOS / WSL** with **bash** and **Python 3.10+** (`python3 --version`).
+- **~4 GB free disk** — CPU PyTorch (~200 MB) + the embedding/re-rank models (~1.3 GB, downloaded
+  on first server start) + dependencies.
+- A **semvec license key** (a JWT). The server refuses to start without it.
+- **LM Studio** (or any OpenAI-compatible local LLM server) able to load `google/gemma-4-e4b`.
+- Internet access on first run only (to download Python packages + the embedding models).
+
+---
+
+## Installation (step by step)
+
+**1. Build the environment.** From the repo root:
 
 ```bash
-./setup.sh                  # builds .venv with semvec[api] + torch (CPU) + sentence-transformers + bm25s, creates .env
-# edit .env: SEMVEC_LICENSE_KEY + the LM Studio endpoint
-./serve.sh                  # starts the semvec server on :8082 (leave running)
+./setup.sh
 ```
 
-**LM Studio** (the local LLM): load `google/gemma-4-e4b` **with a context length ≥ 8192**
-(the retrieved context alone is ~4.2k tokens; the default 4096 makes every task fail with a
-`n_keep >= n_ctx` 400). If running from WSL, enable "Serve on Local Network" and point
-`OPENAI_BASE_URL` at the host IP (not `localhost`).
+This creates `./.venv`, installs CPU PyTorch, `semvec[api]`, `sentence-transformers`, `bm25s`,
+`requests`, `pytest`, and copies `.env.example` → `.env`. It takes a few minutes (PyTorch download).
+It is idempotent — safe to re-run.
 
-## Run
+**2. Verify the install without any services:**
 
 ```bash
-.venv/bin/python run_agentloop.py                                  # the 50-task agent loop (~2 h on CPU)
-.venv/bin/python run_agentloop.py --ingest-cache results/standard_cache.json   # skip the ~8-min ingest on repeat runs
-.venv/bin/python score_quality.py results/agentloop_<ts> --judge-model qwen/qwen3-vl-8b
-.venv/bin/python -m pytest -q                                      # logic test suite (no services needed)
+.venv/bin/python -m pytest -q          # expect: all tests pass
 ```
 
-**Skip the ingest on repeat runs** with `--ingest-cache PATH`: the first run ingests the 353
-rules, then exports the session state to that file; later runs import it in ~0.1 s (vs ~8 min).
+Green tests confirm the code + dependencies are sound before you wire up the two services.
 
-Each task's record is written to `results/agentloop_<ts>/` as it completes; a failed call is
-recorded and skipped rather than aborting the run.
+**3. Fill in `.env`** (created by step 1):
+
+```ini
+SEMVEC_URL=http://127.0.0.1:8082
+SEMVEC_LICENSE_KEY=<your-semvec-license-jwt>
+OPENAI_BASE_URL=http://<llm-host>:1234/v1     # LM Studio endpoint; from WSL use the Windows host IP, not localhost
+OPENAI_API_KEY=lm-studio                      # any non-empty string; LM Studio ignores it
+LLM_MODEL=google/gemma-4-e4b
+```
+
+**4. Start the semvec server** (leave it running in its own terminal):
+
+```bash
+./serve.sh
+```
+
+First start downloads the embedding models, then logs `Uvicorn running on http://127.0.0.1:8082`.
+Verify from another terminal:
+
+```bash
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8082/      # 401 = up (auth required) — good
+```
+
+**5. Start LM Studio** (the local LLM):
+
+- Load **`google/gemma-4-e4b`** with a **context length (`n_ctx`) of at least 8192** (16384 is
+  comfortable). The retrieved context alone is ~4.2k tokens; with the default 4096 every task
+  fails with a `n_keep >= n_ctx` 400 error.
+- Start its **local server** on port 1234. If LM Studio runs on a different machine than this
+  harness (e.g. Windows host, harness in WSL), enable **"Serve on Local Network"** and set
+  `OPENAI_BASE_URL` in `.env` to that host's IP.
+- (Optional, for the quality report) also have a stronger judge model available, e.g.
+  `qwen/qwen3-vl-8b`.
+
+---
+
+## Running it
+
+```bash
+# First run: ingests the 353 rules once (~8 min), then runs all 50 tasks (~2 h on CPU).
+# --ingest-cache writes the ingested session to a file so later runs skip the ingest (~0.1 s).
+.venv/bin/python run_agentloop.py --ingest-cache results/standard_cache.json
+
+# Result reports are written to:
+#   reports/agentloop.md   — feasibility (token trajectory, crossover, per-task table)
+#   results/agentloop_<ts>/ — one JSON record per task
+```
+
+**Optional — reproduce the quality comparison** (this is how `reports/quality.md` is produced):
+
+```bash
+# 1. generate the full-injection baseline on the 10 window-fitting tasks (~35 min)
+.venv/bin/python run_agentloop.py --mode full --max-tasks 10
+# 2. judge the semvec run and the baseline together, blind, with per-task notes
+.venv/bin/python score_quality.py results/agentloop_<ts> results/full_<ts> --judge-model qwen/qwen3-vl-8b
+#    → writes reports/quality.md
+```
+
+`reports/agentloop.md` and `reports/quality.md` in this repo are reference outputs from a real run,
+so you can see the expected result before running anything yourself.
+
+---
 
 ## Architecture
 
 ```
-spec/operaide_standard.py   353 atomic (CATEGORY, rule) tuples across 19 domains — the standard
+spec/operaide_standard.py   353 atomic (CATEGORY, rule) tuples across 19 domains — the standard under test
 tasks/project50.py          50 coherent SaaS tasks in build order (foundations → … → ops)
 runner/memory.py            semvec REST client — session, ingest, retrieve, literal cache, export/import
 runner/llm.py               OpenAI-compatible chat client (LM Studio); ground-truth token usage
-runner/compliance.py        scores output: tag refs, expected-rule hits, anti-pattern violations (with severity)
+runner/compliance.py        scores output: tag refs, expected-rule hits, anti-pattern violations (eslint severity)
 runner/record.py            per-task result-record assembly + spec rendering
-runner/agentloop.py         the accumulating loop: gated re-ingest + literal cache + self-repair + feasibility tracking
+runner/agentloop.py         the accumulating loop: retrieve + gate + self-repair + write-back + feasibility tracking
 runner/judge.py             LLM-as-judge code-quality rubric
-runner/report.py            markdown reports (loop + judge)
-run_agentloop.py            entry point — the 50-task agent loop
-score_quality.py            entry point — LLM-as-judge scoring over a finished run
+runner/report.py            markdown reports (feasibility + quality)
+run_agentloop.py            entry point — the agent loop (--mode agentloop|full, --ingest-cache, --max-tasks)
+score_quality.py            entry point — blind LLM-as-judge scoring over finished run(s)
 ```
+
+---
+
+## Troubleshooting
+
+| Symptom | Cause & fix |
+|---|---|
+| every task errors with HTTP **400**, `n_keep … >= n_ctx 4096` | gemma loaded with the default 4096 window — reload it in LM Studio with **`n_ctx ≥ 8192`**. |
+| LLM calls return **000** / connection refused | LM Studio not reachable: start its server, enable "Serve on Local Network", and point `OPENAI_BASE_URL` at the right host IP (not `localhost` from WSL). |
+| `/v1/session/create` returns **500** `No embedder available` | `sentence-transformers` missing — re-run `./setup.sh`. |
+| server logs `bm25s nicht installiert` and retrieval looks generic | `bm25s` missing — re-run `./setup.sh`; it powers the `[TAG]` routing. |
+| server won't start | `SEMVEC_LICENSE_KEY` empty or invalid in `.env`. |
+
+---
 
 ## Notes
 
-- **`sentence-transformers` and `bm25s` are required** (installed by `setup.sh`). Without the
-  embedder, `/v1/session/create` 500s; without `bm25s`, the hybrid `[TAG]` routing degrades.
-- **Token counts** are the API `usage` block (ground truth), never tiktoken estimates.
+- **Token counts** come from the LLM API `usage` block (ground truth), never tiktoken estimates,
+  so the token figures are exact. Quality/CI numbers can wobble a few points run-to-run because
+  LM Studio's `seed` support is only partial.
 - On CPU, `gemma-4-e4b` generates ~12 tok/s; `--max-tokens 2000` is plenty for a code fragment.
+- The full-injection token trajectory in `reports/agentloop.md` is a *projection* (spec + accepted
+  code), labelled as such — only the semvec column is a measured run.
 - Internal validation artifact — Versino PsiOmega GmbH. Supply your own semvec license in `.env`.

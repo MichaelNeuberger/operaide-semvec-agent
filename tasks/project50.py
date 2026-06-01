@@ -2,10 +2,11 @@
 ("Operaide") end to end, in a realistic build order so later tasks reuse the
 components, models and helpers created by earlier ones (literal-cache reuse).
 
-Same schema as tasks/catalog.py: id, label, prompt, expected_categories,
-expected_rules. Ordered foundations → core entities → collaboration → search/
-data → insights → account/billing → ops, so the agent loop accumulates a real
-codebase and the literal cache keeps paying off.
+Each task is a dict: id, label, prompt, expected_categories (which standard
+domains the retrieval should surface), expected_rules (concrete substrings used
+for compliance scoring). Ordered foundations → core entities → collaboration →
+search/data → insights → account/billing → ops, so the agent loop accumulates a
+real codebase and the literal cache keeps paying off.
 """
 from __future__ import annotations
 

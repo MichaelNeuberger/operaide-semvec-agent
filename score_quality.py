@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """LLM-as-judge code-quality scoring over already-generated outputs (no regen).
 
-A stronger model (default gpt-oss-20b) scores each saved agent-loop output on a
-rubric — an independent cross-check of the substring compliance metric. Writes
-quality.json into the run dir and reports/quality.md.
+A stronger model scores each saved output on a 1-5 rubric, blind to which mode
+produced it. Pass one or more run dirs; passing both the semvec run and a
+full-injection baseline (run_agentloop.py --mode full) lets the report anchor
+semvec quality against full-injection. Writes quality.json into the first run
+dir and the report to reports/quality.md.
 
 Usage:
-  python score_quality.py results/agentloop_20260530_024203
-  python score_quality.py results/agentloop_<ts> --judge-model openai/gpt-oss-20b
+  python score_quality.py results/agentloop_<ts> --judge-model qwen/qwen3-vl-8b
+  python score_quality.py results/agentloop_<ts> results/full_<ts> --judge-model qwen/qwen3-vl-8b
 """
 from __future__ import annotations
 

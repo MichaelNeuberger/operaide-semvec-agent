@@ -47,7 +47,8 @@ def _overall(scores, dims):
     return mean(scores[d] for d in dims)
 
 
-def build_quality_table(agg: dict, judged: list[dict] | None = None) -> str:
+def build_quality_table(agg: dict, judged: list[dict] | None = None,
+                        judge_model: str | None = None) -> str:
     """Story-led code-quality report. `judged` is the per-task list from score_quality
     (task_id, mode, scores, note, input_tokens); when omitted, falls back to a terse table."""
     from runner.judge import DIMENSIONS
@@ -148,7 +149,7 @@ def build_quality_table(agg: dict, judged: list[dict] | None = None) -> str:
         "| overall bucket | tasks |",
         "|---|---|",
         f"| ≥ 4.25 (strong) | {strong} |",
-        f"| 2.5–4.25 (solid: works, thin on edges) | {solid} |",
+        f"| 2.75–4.00 (solid — works, thin on edges) | {solid} |",
         f"| ≤ 2.5 (weak) | {weak} |",
         "",
         "Per-dimension score counts (how many tasks got each 1–5):",
@@ -191,7 +192,7 @@ def build_quality_table(agg: dict, judged: list[dict] | None = None) -> str:
         "- **Judge ≠ ground truth.** Read it as a relative cross-check between modes, paired with the CI-green gate "
         "(which every shipped task passed).",
         "",
-        f"Provenance: judge model in the run command · scores in `quality.json` · rubric in `runner/judge.py` · "
-        f"n={n} semvec" + (f", n={len(full)} full-injection." if full else "."),
+        f"Provenance: judge `{judge_model or 'see run command'}` · scores in `quality.json` · "
+        f"rubric in `runner/judge.py` · n={n} semvec" + (f", n={len(full)} full-injection." if full else "."),
     ]
     return "\n".join(L)

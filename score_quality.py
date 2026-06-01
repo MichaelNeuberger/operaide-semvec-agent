@@ -68,7 +68,8 @@ def main() -> None:
 
     reports_dir = ROOT / "reports"
     reports_dir.mkdir(exist_ok=True)
-    (reports_dir / "quality.md").write_text(report.build_quality_table(agg, judged), encoding="utf-8")
+    (reports_dir / "quality.md").write_text(
+        report.build_quality_table(agg, judged, args.judge_model), encoding="utf-8")
     print("\n=== aggregate ===")
     print(json.dumps(agg, indent=2))
     print(f"\nwrote {out_dir}/quality.json and reports/quality.md")

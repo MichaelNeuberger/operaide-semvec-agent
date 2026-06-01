@@ -45,7 +45,7 @@ On tasks **T01–T10** (the only ones whose full-injection prompt still fits gem
 | overall bucket | tasks |
 |---|---|
 | ≥ 4.25 (strong) | 8 |
-| 2.5–4.25 (solid: works, thin on edges) | 33 |
+| 2.75–4.00 (solid — works, thin on edges) | 33 |
 | ≤ 2.5 (weak) | 9 |
 
 Per-dimension score counts (how many tasks got each 1–5):
@@ -80,4 +80,4 @@ The mean is **not** uniformly mediocre: 8 tasks are genuinely strong and 9 weak,
 - **Single judge, single sample, no execution.** Means are point estimates with no confidence interval — don't over-read sub-0.2 gaps. A high `correctness` is *plausibility*, not a passing test suite.
 - **Judge ≠ ground truth.** Read it as a relative cross-check between modes, paired with the CI-green gate (which every shipped task passed).
 
-Provenance: judge model in the run command · scores in `quality.json` · rubric in `runner/judge.py` · n=50 semvec, n=10 full-injection.
+Provenance: judge `qwen/qwen3-vl-8b` · scores in `quality.json` · rubric in `runner/judge.py` · n=50 semvec, n=10 full-injection.

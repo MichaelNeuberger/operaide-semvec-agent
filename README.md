@@ -68,11 +68,11 @@ is how `--ingest-cache` skips the one-time ~8-minute ingest on repeat runs (re-i
 ## Prerequisites
 
 - **Linux / macOS / WSL** with **bash** and **Python 3.10+** (`python3 --version`).
-- **~4 GB free disk** — CPU PyTorch (~200 MB) + the embedding/re-rank models (~1.3 GB, downloaded
-  on first server start) + dependencies.
+- **~4 GB free disk** — CPU PyTorch (~200 MB) + the embedding/re-rank models (~1.3 GB, fetched
+  during `setup.sh`) + dependencies.
 - A **semvec license key** (a JWT). The server refuses to start without it.
 - **LM Studio** (or any OpenAI-compatible local LLM server) able to load `google/gemma-4-e4b`.
-- Internet access on first run only (to download Python packages + the embedding models).
+- Internet access during `setup.sh` only (to download the Python packages + the embedding models).
 
 ---
 
@@ -85,8 +85,9 @@ is how `--ingest-cache` skips the one-time ~8-minute ingest on repeat runs (re-i
 ```
 
 This creates `./.venv`, installs CPU PyTorch, `semvec[api]`, `sentence-transformers`, `bm25s`,
-`requests`, `pytest`, and copies `.env.example` → `.env`. It takes a few minutes (PyTorch download).
-It is idempotent — safe to re-run.
+`requests`, `pytest`, **pre-downloads the embedding + re-rank models (~1.3 GB) so nothing else
+has to fetch them later**, and copies `.env.example` → `.env`. Allow a few minutes (PyTorch +
+model download). It is idempotent — safe to re-run (cached models are not re-downloaded).
 
 **2. Verify the install without any services:**
 
@@ -112,8 +113,8 @@ LLM_MODEL=google/gemma-4-e4b
 ./serve.sh
 ```
 
-First start downloads the embedding models, then logs `Uvicorn running on http://127.0.0.1:8082`.
-Verify from another terminal:
+It logs `Uvicorn running on http://127.0.0.1:8082` (the embedding models were already fetched in
+step 1, so there is no download here). Verify from another terminal:
 
 ```bash
 curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8082/      # 401 = up (auth required) — good
@@ -151,8 +152,8 @@ and skips the ingest entirely** — so you pay the 8 minutes exactly once on thi
 cache file is *not* shipped in this repo; your first run creates it. If you run *without*
 `--ingest-cache`, the ingest happens on every run.) Delete the file to force a fresh ingest.
 
-> Two separate one-time costs not to confuse: the **embedding models** (~1.3 GB) download on the
-> first `./serve.sh` start; the **353-rule ingest** (~8 min) happens on the first agent-loop run.
+> Two separate one-time costs not to confuse: the **embedding models** (~1.3 GB) are downloaded
+> during `./setup.sh`; the **353-rule ingest** (~8 min) happens on the first agent-loop run.
 
 **Optional — reproduce the quality comparison** (this is how `reports/quality.md` is produced):
 

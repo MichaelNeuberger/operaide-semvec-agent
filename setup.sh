@@ -14,6 +14,18 @@ pip install torch --index-url https://download.pytorch.org/whl/cpu
 
 pip install -r requirements.txt
 
+# Pre-fetch the embedding + re-rank models now, so the first server start and the
+# first agent-loop run aren't blocked on a ~1.3 GB download. These names match the
+# embedder in runner/memory.py and SEMVEC_RERANK_MODEL in serve.sh — keep them in sync.
+echo
+echo ">> Pre-fetching embedding + re-rank models (~1.3 GB, one time)…"
+python -c "
+from sentence_transformers import SentenceTransformer, CrossEncoder
+SentenceTransformer('paraphrase-multilingual-mpnet-base-v2')   # semvec embedder (dim 768)
+CrossEncoder('cross-encoder/ms-marco-MiniLM-L-6-v2')           # retrieval re-ranker
+print('   models cached under ~/.cache/huggingface')
+"
+
 if [ ! -f .env ]; then
   cp .env.example .env
   echo

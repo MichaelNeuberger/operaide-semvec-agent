@@ -109,7 +109,9 @@ LLM_MODEL=google/gemma-4-e4b
 
 **Finding `<llm-host>`:** if LM Studio runs on the same machine and you are *not* in WSL, use
 `127.0.0.1`. If this harness runs in **WSL** and LM Studio on the **Windows host**, `localhost`
-won't reach it — use the Windows host IP, which from WSL2 is your default gateway:
+won't reach it — and crucially **neither will the LAN IP that LM Studio shows in its UI** (WSL2
+is a NAT network). The address that works is the **WSL default gateway**, which *is* the Windows
+host from inside WSL2:
 
 ```bash
 ip route show default | awk '{print $3}'      # e.g. 172.27.128.1  → OPENAI_BASE_URL=http://172.27.128.1:1234/v1

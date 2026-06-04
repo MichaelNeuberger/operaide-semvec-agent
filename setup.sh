@@ -9,8 +9,15 @@ python3 -m venv .venv
 pip install --upgrade pip
 
 # CPU-only torch first, so the semvec install below reuses it instead of
-# pulling the multi-GB CUDA build.
-pip install torch --index-url https://download.pytorch.org/whl/cpu
+# pulling the multi-GB CUDA build. --extra-index-url keeps PyPI available for
+# torch's general deps (fsspec, jinja2, …) that the PyTorch index may not serve
+# reliably; the +cpu wheel still comes from the PyTorch index. The longer timeout
+# + retries guard against PyTorch-index read timeouts that otherwise send pip
+# backtracking through every torch version.
+pip install torch \
+    --index-url https://download.pytorch.org/whl/cpu \
+    --extra-index-url https://pypi.org/simple \
+    --timeout 60 --retries 5
 
 pip install -r requirements.txt
 

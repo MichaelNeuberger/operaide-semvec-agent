@@ -102,10 +102,20 @@ Green tests confirm the code + dependencies are sound before you wire up the two
 ```ini
 SEMVEC_URL=http://127.0.0.1:8082
 SEMVEC_LICENSE_KEY=<your-semvec-license-jwt>
-OPENAI_BASE_URL=http://<llm-host>:1234/v1     # LM Studio endpoint; from WSL use the Windows host IP, not localhost
+OPENAI_BASE_URL=http://<llm-host>:1234/v1     # LM Studio endpoint (see note below)
 OPENAI_API_KEY=lm-studio                      # any non-empty string; LM Studio ignores it
 LLM_MODEL=google/gemma-4-e4b
 ```
+
+**Finding `<llm-host>`:** if LM Studio runs on the same machine and you are *not* in WSL, use
+`127.0.0.1`. If this harness runs in **WSL** and LM Studio on the **Windows host**, `localhost`
+won't reach it — use the Windows host IP, which from WSL2 is your default gateway:
+
+```bash
+ip route show default | awk '{print $3}'      # e.g. 172.27.128.1  → OPENAI_BASE_URL=http://172.27.128.1:1234/v1
+```
+
+This IP can change across reboots; if LLM calls later time out, re-check it.
 
 **4. Start the semvec server** (leave it running in its own terminal):
 
@@ -193,7 +203,7 @@ score_quality.py            entry point — blind LLM-as-judge scoring over fini
 | Symptom | Cause & fix |
 |---|---|
 | every task errors with HTTP **400**, `n_keep … >= n_ctx 4096` | gemma loaded with the default 4096 window — reload it in LM Studio with **`n_ctx ≥ 8192`**. |
-| LLM calls return **000** / connection refused | LM Studio not reachable: start its server, enable "Serve on Local Network", and point `OPENAI_BASE_URL` at the right host IP (not `localhost` from WSL). |
+| every task **REJECT** with `sv_in=0`, error **ConnectTimeout** / **000** | the LLM endpoint is wrong/unreachable (this is the #1 gotcha). Start LM Studio's server, enable "Serve on Local Network", and set `OPENAI_BASE_URL` to the **current** Windows host IP — from WSL: `ip route show default \| awk '{print $3}'`. The IP drifts across reboots, so re-check it if a previously-working setup starts timing out. |
 | `/v1/session/create` returns **500** `No embedder available` | `sentence-transformers` missing — re-run `./setup.sh`. |
 | server logs `bm25s nicht installiert` and retrieval looks generic | `bm25s` missing — re-run `./setup.sh`; it powers the `[TAG]` routing. |
 | server won't start | `SEMVEC_LICENSE_KEY` empty or invalid in `.env`. |

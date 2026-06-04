@@ -22,4 +22,4 @@ SEMVEC_CONTEXT_BUDGET_CHARS="${SEMVEC_CONTEXT_BUDGET_CHARS:-16000}" \
 SEMVEC_RUN_TOP_K="${SEMVEC_RUN_TOP_K:-30}" \
 SEMVEC_HYBRID_BM25=1 \
 SEMVEC_RERANK_MODEL=cross-encoder/ms-marco-MiniLM-L-6-v2 \
-  .venv/bin/semvec serve --host 127.0.0.1 --port 8082 --log-level info
+  .venv/bin/semvec serve --host 127.0.0.1 --port 8083 --log-level info
